@@ -1,4 +1,5 @@
-import { Moon, Network, RotateCcw, Router, Sun, TerminalSquare } from 'lucide-react';
+import { Moon, Network, RotateCcw, Router, Sun } from 'lucide-react';
+import appIcon from '../assets/app-icon.png';
 import type { DeviceType, VendorId } from '../types/network';
 import { DEVICE_LABELS, VENDOR_SHORT_LABELS } from '../utils/defaults';
 
@@ -27,22 +28,39 @@ export function TopBar({
   onReset,
 }: TopBarProps) {
   const isDark = theme === 'dark';
+  const desktopPlatform =
+    typeof window !== 'undefined' ? window.fastconfigDesktop?.platform : undefined;
+  const isElectronWin = desktopPlatform === 'win32';
+  const isElectronMac = desktopPlatform === 'darwin';
 
   return (
-    <header className="z-30 border-b border-slate-200 bg-white/95 backdrop-blur-sm dark:border-slate-800 dark:bg-slate-900/95 lg:sticky lg:top-0">
-      <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-x-6 gap-y-2.5 px-4 py-3 lg:flex-nowrap lg:px-6">
+    <header
+      className={`z-30 border-b border-slate-200 bg-white/95 backdrop-blur-sm dark:border-slate-800 dark:bg-slate-900/95 lg:sticky lg:top-0 ${
+        desktopPlatform ? 'electron-drag' : ''
+      }`}
+    >
+      <div
+        className={`mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-x-6 gap-y-2.5 px-4 py-3 lg:flex-nowrap lg:px-6 ${
+          isElectronWin ? 'pr-[148px] lg:pr-[152px]' : ''
+        } ${isElectronMac ? 'pl-[84px] lg:pl-[88px]' : ''}`}
+      >
         {/* Identité de l'application */}
-        <div className="flex shrink-0 items-center gap-2.5">
-          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-900 text-white dark:bg-blue-600">
-            <TerminalSquare className="h-4.5 w-4.5" aria-hidden="true" />
-          </div>
+        <div className="flex shrink-0 items-center gap-2.5 select-none">
+          <img
+            src={appIcon}
+            alt="Icône FastConfig"
+            width={32}
+            height={32}
+            draggable={false}
+            className="h-8 w-8 rounded-lg object-cover shadow-xs"
+          />
           <span className="text-[17px] font-bold tracking-tight text-slate-900 whitespace-nowrap dark:text-slate-100">
             FastConfig
           </span>
         </div>
 
         {/* Sélecteurs constructeur & type d'équipement */}
-        <div className="order-3 flex w-full flex-wrap items-center gap-2.5 lg:order-2 lg:w-auto lg:flex-nowrap">
+        <div className="electron-no-drag order-3 flex w-full flex-wrap items-center gap-2.5 lg:order-2 lg:w-auto lg:flex-nowrap">
           <div
             role="group"
             aria-label="Constructeur / OS réseau"
@@ -100,7 +118,7 @@ export function TopBar({
         </div>
 
         {/* Actions : Thème Clair/Sombre + Réinitialiser */}
-        <div className="order-2 flex shrink-0 items-center gap-2 lg:order-3">
+        <div className="electron-no-drag order-2 flex shrink-0 items-center gap-2 lg:order-3">
           <button
             type="button"
             onClick={onThemeToggle}

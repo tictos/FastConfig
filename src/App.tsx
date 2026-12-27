@@ -57,6 +57,8 @@ export default function App() {
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', theme === 'dark');
+    document.documentElement.style.colorScheme = theme;
+    window.fastconfigDesktop?.setTheme?.(theme);
     try {
       window.localStorage.setItem('fastconfig-theme', theme);
     } catch {
