@@ -1,5 +1,7 @@
 # FastConfig
 
+![Bannière de présentation FastConfig](docs/screenshots/banner.jpeg)
+
 **Générateur interactif de scripts de configuration CLI multi-constructeurs** destiné aux administrateurs réseau, techniciens systèmes et étudiants (Packet Tracer, GNS3, EVE-NG, équipements physiques).
 
 FastConfig permet de composer en temps réel des configurations prêtes à coller pour **Cisco IOS / IOS-XE**, **MikroTik RouterOS v7** et **Huawei VRP**, sur **Routeur** ou **Switch**, avec bascule **thème Clair / Sombre** et sans aucune inscription requise.
