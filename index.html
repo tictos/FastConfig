@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>FastConfig — Générateur de configuration réseau</title>
+    <meta
+      name="description"
+      content="Générez rapidement des scripts CLI prêts à copier-coller pour Cisco IOS / IOS-XE, MikroTik RouterOS v7 et Huawei VRP."
+    />
+    <meta property="og:title" content="FastConfig — Générateur de configuration réseau" />
+    <meta
+      property="og:description"
+      content="Outil multi-constructeurs pour routeurs et switchs : identité, sécurité, SSH/VTY, interfaces, VLANs et routage statique."
+    />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body class="bg-[#F4F6F9] text-slate-900 antialiased selection:bg-blue-100 selection:text-blue-900 dark:bg-slate-950 dark:text-slate-100 dark:selection:bg-blue-900 dark:selection:text-blue-100">
+    <script>
+      (function () {
+        try {
+          var saved = localStorage.getItem('fastconfig-theme');
+          if (saved === 'dark') {
+            document.documentElement.classList.add('dark');
+          }
+        } catch (e) {}
+      })();
+    </script>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

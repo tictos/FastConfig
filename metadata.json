@@ -1,0 +1,6 @@
+{
+  "name": "NetForge CLI",
+  "description": "Générateur de scripts de configuration CLI multi-constructeurs (Cisco IOS, MikroTik RouterOS v7, Huawei VRP) pour administrateurs réseau.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
