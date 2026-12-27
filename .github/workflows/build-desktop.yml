@@ -34,7 +34,7 @@ jobs:
           node-version: '22'
 
       - name: Installer les dépendances
-        run: npm install
+        run: npm install --legacy-peer-deps
 
       - name: Vérifier TypeScript et exécuter les tests unitaires
         run: |
@@ -47,7 +47,7 @@ jobs:
         run: npm run build
 
       - name: Installer Electron et electron-builder
-        run: npm install --no-save electron@35 electron-builder@26
+        run: npm install --no-save --legacy-peer-deps electron@35 electron-builder@26
 
       - name: Générer l'installateur Windows (.exe)
         if: matrix.platform == 'win'
