@@ -10,6 +10,8 @@ export interface NetworkInterface {
   name: string;
   ipAddress: string;
   subnetMask: string;
+  ipv6Address?: string;
+  ipv6Prefix?: string;
   description: string;
   enabled: boolean; // corresponds to no shutdown / undo shutdown / disabled=no
   mediaType: InterfaceMediaType;

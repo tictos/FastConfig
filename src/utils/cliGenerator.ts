@@ -2,9 +2,11 @@ import type { CliLine, GeneratedScript, NetForgeConfig } from '../types/network'
 import {
   escapeDoubleQuotes,
   formatAsCidr,
+  isLinkLocalIpv6,
   isValidIpv4,
   isValidVlanId,
   normalizeDottedMask,
+  parseIpv6Input,
   sanitizeIdentifier,
   sanitizeSingleLine,
 } from './networkValidation';
@@ -12,6 +14,16 @@ import { DEVICE_LABELS, VENDOR_LABELS } from './defaults';
 
 function push(lines: CliLine[], kind: CliLine['kind'], text = ''): void {
   lines.push({ kind, text });
+}
+
+function hasAnyValidIpv6Interface(config: NetForgeConfig): boolean {
+  return config.interfaces.some((iface) => {
+    const raw = (iface.ipv6Address ?? '').trim();
+    if (!raw) return false;
+    const defaultPrefix = iface.mediaType === 'loopback' ? 128 : 64;
+    const parsed = parseIpv6Input(raw, iface.ipv6Prefix ?? '', defaultPrefix);
+    return parsed.validAddress && parsed.prefix !== null;
+  });
 }
 
 function buildCiscoScript(config: NetForgeConfig): GeneratedScript {
@@ -101,6 +113,9 @@ function buildCiscoScript(config: NetForgeConfig): GeneratedScript {
   if (config.modules.interfaces && config.interfaces.length > 0) {
     push(lines, 'blank');
     push(lines, 'section', '! --- 4. Interfaces & Adressage IP ---');
+    if (hasAnyValidIpv6Interface(config) && config.deviceType === 'router') {
+      push(lines, 'command', 'ipv6 unicast-routing');
+    }
     config.interfaces.forEach((iface, idx) => {
       const name = sanitizeSingleLine(iface.name);
       if (!name) return;
@@ -119,6 +134,23 @@ function buildCiscoScript(config: NetForgeConfig): GeneratedScript {
           push(lines, 'comment', ` ! Masque invalide : ${iface.subnetMask}`);
         } else {
           push(lines, 'command', ` ip address ${ip} ${mask}`);
+        }
+      }
+
+      const rawIpv6 = (iface.ipv6Address ?? '').trim();
+      if (rawIpv6) {
+        const defaultPrefix = iface.mediaType === 'loopback' ? 128 : 64;
+        const v6 = parseIpv6Input(rawIpv6, iface.ipv6Prefix ?? '', defaultPrefix);
+        if (!v6.validAddress) {
+          warnings.push(`Interface ${name || idx + 1} : adresse IPv6 invalide (${rawIpv6}).`);
+          push(lines, 'comment', ` ! IPv6 invalide : ${rawIpv6}`);
+        } else if (v6.prefix === null) {
+          warnings.push(`Interface ${name || idx + 1} : préfixe IPv6 invalide (${iface.ipv6Prefix ?? ''}).`);
+          push(lines, 'comment', ` ! Préfixe IPv6 invalide : ${iface.ipv6Prefix ?? ''}`);
+        } else if (isLinkLocalIpv6(v6.address)) {
+          push(lines, 'command', ` ipv6 address ${v6.address} link-local`);
+        } else {
+          push(lines, 'command', ` ipv6 address ${v6.address}/${v6.prefix}`);
         }
       }
 
@@ -303,6 +335,7 @@ function buildMikroTikScript(config: NetForgeConfig): GeneratedScript {
 
       const ip = iface.ipAddress.trim();
       const cidr = formatAsCidr(iface.subnetMask);
+      let emittedAddressComment = false;
       if (ip && iface.subnetMask.trim()) {
         if (!isValidIpv4(ip)) {
           warnings.push(`Interface ${name || idx + 1} : adresse IPv4 invalide (${ip}).`);
@@ -313,8 +346,41 @@ function buildMikroTikScript(config: NetForgeConfig): GeneratedScript {
         } else {
           const commentArg = desc && iface.mediaType !== 'loopback' ? ` comment="${desc}"` : '';
           push(lines, 'command', `/ip address add interface="${escapedName}" address=${ip}${cidr}${commentArg}`);
+          emittedAddressComment = Boolean(commentArg);
         }
-      } else if (desc && iface.mediaType !== 'loopback') {
+      }
+
+      const rawIpv6 = (iface.ipv6Address ?? '').trim();
+      if (rawIpv6) {
+        const defaultPrefix = iface.mediaType === 'loopback' ? 128 : 64;
+        const v6 = parseIpv6Input(rawIpv6, iface.ipv6Prefix ?? '', defaultPrefix);
+        if (!v6.validAddress) {
+          warnings.push(`Interface ${name || idx + 1} : adresse IPv6 invalide (${rawIpv6}).`);
+          push(lines, 'comment', `# IPv6 invalide pour ${name} : ${rawIpv6}`);
+        } else if (v6.prefix === null) {
+          warnings.push(`Interface ${name || idx + 1} : préfixe IPv6 invalide (${iface.ipv6Prefix ?? ''}).`);
+          push(lines, 'comment', `# Préfixe IPv6 invalide pour ${name} : ${iface.ipv6Prefix ?? ''}`);
+        } else {
+          const commentArg =
+            desc && iface.mediaType !== 'loopback' && !emittedAddressComment
+              ? ` comment="${desc}"`
+              : '';
+          const advertiseArg =
+            iface.mediaType === 'loopback' ||
+            iface.mediaType === 'serial' ||
+            isLinkLocalIpv6(v6.address)
+              ? ' advertise=no'
+              : '';
+          push(
+            lines,
+            'command',
+            `/ipv6 address add interface="${escapedName}" address=${v6.address}/${v6.prefix}${advertiseArg}${commentArg}`,
+          );
+          if (commentArg) emittedAddressComment = true;
+        }
+      }
+
+      if (desc && iface.mediaType !== 'loopback' && !emittedAddressComment) {
         push(lines, 'command', `/interface set [find name="${escapedName}"] comment="${desc}"`);
       }
 
@@ -458,6 +524,9 @@ function buildHuaweiScript(config: NetForgeConfig): GeneratedScript {
   if (config.modules.interfaces && config.interfaces.length > 0) {
     push(lines, 'blank');
     push(lines, 'section', '# --- 4. Interfaces & Adressage IP ---');
+    if (hasAnyValidIpv6Interface(config)) {
+      push(lines, 'command', 'ipv6');
+    }
     config.interfaces.forEach((iface, idx) => {
       const name = sanitizeSingleLine(iface.name);
       if (!name) return;
@@ -476,6 +545,26 @@ function buildHuaweiScript(config: NetForgeConfig): GeneratedScript {
           push(lines, 'comment', ` # Masque invalide : ${iface.subnetMask}`);
         } else {
           push(lines, 'command', ` ip address ${ip} ${mask}`);
+        }
+      }
+
+      const rawIpv6 = (iface.ipv6Address ?? '').trim();
+      if (rawIpv6) {
+        const defaultPrefix = iface.mediaType === 'loopback' ? 128 : 64;
+        const v6 = parseIpv6Input(rawIpv6, iface.ipv6Prefix ?? '', defaultPrefix);
+        if (!v6.validAddress) {
+          warnings.push(`Interface ${name || idx + 1} : adresse IPv6 invalide (${rawIpv6}).`);
+          push(lines, 'comment', ` # IPv6 invalide : ${rawIpv6}`);
+        } else if (v6.prefix === null) {
+          warnings.push(`Interface ${name || idx + 1} : préfixe IPv6 invalide (${iface.ipv6Prefix ?? ''}).`);
+          push(lines, 'comment', ` # Préfixe IPv6 invalide : ${iface.ipv6Prefix ?? ''}`);
+        } else {
+          push(lines, 'command', ' ipv6 enable');
+          if (isLinkLocalIpv6(v6.address)) {
+            push(lines, 'command', ` ipv6 address ${v6.address} link-local`);
+          } else {
+            push(lines, 'command', ` ipv6 address ${v6.address} ${v6.prefix}`);
+          }
         }
       }
 

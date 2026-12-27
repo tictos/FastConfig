@@ -4,6 +4,7 @@ copyright: Copyright © 2026 FastConfig
 
 directories:
   output: release
+  buildResources: desktop-assets
 
 extraMetadata:
   main: electron/main.cjs
@@ -17,7 +18,7 @@ files:
   - package.json
 
 win:
-  icon: build/icon.png
+  icon: desktop-assets/icon.ico
   target:
     - target: nsis
       arch:
@@ -29,13 +30,20 @@ win:
 nsis:
   oneClick: false
   allowToChangeInstallationDirectory: true
+  installerIcon: desktop-assets/icon.ico
+  uninstallerIcon: desktop-assets/icon.ico
+  installerHeaderIcon: desktop-assets/icon.ico
+  createDesktopShortcut: always
+  createStartMenuShortcut: true
+  shortcutName: FastConfig
+  runAfterFinish: true
   artifactName: "${productName}-Setup-${version}.${ext}"
 
 portable:
   artifactName: "${productName}-Portable-${version}.${ext}"
 
 mac:
-  icon: build/icon.png
+  icon: desktop-assets/icon.png
   category: public.app-category.developer-tools
   identity: null
   target:
@@ -44,3 +52,13 @@ mac:
         - x64
         - arm64
   artifactName: "${productName}-${version}-${arch}.${ext}"
+
+dmg:
+  icon: desktop-assets/icon.png
+  contents:
+    - x: 130
+      y: 220
+    - x: 410
+      y: 220
+      type: link
+      path: /Applications

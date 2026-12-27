@@ -3,11 +3,15 @@ import assert from 'node:assert/strict';
 import {
   cidrToMask,
   formatAsCidr,
+  isLinkLocalIpv6,
   isValidDomain,
   isValidHostname,
   isValidIpv4,
+  isValidIpv6,
+  isValidIpv6Prefix,
   isValidVlanId,
   maskToCidr,
+  parseIpv6Input,
 } from './networkValidation';
 import { generateCliScript } from './cliGenerator';
 import { adaptConfigForTarget, createDefaultConfig } from './defaults';
@@ -258,3 +262,81 @@ test('MikroTik and Huawei adapt Serial, Fiber SFP, and Loopback modules properly
   assert.match(hwScript.plainText, /speed 10000/);
   assert.doesNotMatch(hwScript.plainText, /^\s*save\s*$/im);
 });
+
+test('IPv6 validation, link-local detection, and prefix parsing', () => {
+  assert.equal(isValidIpv6('2001:db8:10::1'), true);
+  assert.equal(isValidIpv6('fe80::1'), true);
+  assert.equal(isValidIpv6('::1'), true);
+  assert.equal(isValidIpv6('2001:0db8:85a3:0000:0000:8a2e:0370:7334'), true);
+
+  assert.equal(isValidIpv6('2001:db8::1::2'), false);
+  assert.equal(isValidIpv6('2001:db8:::1'), false);
+  assert.equal(isValidIpv6('2001:db8:gggg::1'), false);
+  assert.equal(isValidIpv6('2001:db8::1/64'), false);
+  assert.equal(isValidIpv6(''), false);
+
+  assert.equal(isLinkLocalIpv6('fe80::1'), true);
+  assert.equal(isLinkLocalIpv6('FEBF::10'), true);
+  assert.equal(isLinkLocalIpv6('2001:db8::1'), false);
+
+  assert.equal(isValidIpv6Prefix('/64'), 64);
+  assert.equal(isValidIpv6Prefix('128'), 128);
+  assert.equal(isValidIpv6Prefix('129'), null);
+
+  const parsedInline = parseIpv6Input('2001:db8:20::1/48', '64');
+  assert.equal(parsedInline.validAddress, true);
+  assert.equal(parsedInline.address, '2001:db8:20::1');
+  assert.equal(parsedInline.prefix, 48);
+});
+
+test('Generates authentic IPv6 & Dual-Stack commands across Cisco, MikroTik, and Huawei without final save', () => {
+  const cfg = createDefaultConfig('cisco', 'router');
+  cfg.interfaces = [
+    {
+      id: 'v6-dual',
+      name: 'GigabitEthernet0/0',
+      ipAddress: '10.10.0.1',
+      subnetMask: '255.255.255.0',
+      ipv6Address: '2001:db8:10::1',
+      ipv6Prefix: '64',
+      description: 'LAN Dual-Stack',
+      enabled: true,
+      mediaType: 'ethernet',
+    },
+    {
+      id: 'v6-ll',
+      name: 'GigabitEthernet0/1',
+      ipAddress: '',
+      subnetMask: '255.255.255.0',
+      ipv6Address: 'fe80::1',
+      ipv6Prefix: '64',
+      description: 'WAN IPv6 Link-Local',
+      enabled: true,
+      mediaType: 'ethernet',
+    },
+  ];
+
+  const cisco = generateCliScript(cfg);
+  assert.match(cisco.plainText, /ipv6 unicast-routing/);
+  assert.match(cisco.plainText, /ip address 10\.10\.0\.1 255\.255\.255\.0/);
+  assert.match(cisco.plainText, /ipv6 address 2001:db8:10::1\/64/);
+  assert.match(cisco.plainText, /ipv6 address fe80::1 link-local/);
+
+  const mtCfg = adaptConfigForTarget(cfg, 'mikrotik', 'router');
+  const mikrotik = generateCliScript(mtCfg);
+  assert.match(mikrotik.plainText, /\/ip address add interface="ether1" address=10\.10\.0\.1\/24/);
+  assert.match(mikrotik.plainText, /\/ipv6 address add interface="ether1" address=2001:db8:10::1\/64/);
+  assert.match(
+    mikrotik.plainText,
+    /\/ipv6 address add interface="ether2" address=fe80::1\/64 advertise=no comment="WAN IPv6 Link-Local"/,
+  );
+
+  const hwCfg = adaptConfigForTarget(cfg, 'huawei', 'router');
+  const huawei = generateCliScript(hwCfg);
+  assert.match(huawei.plainText, /\nipv6\n/);
+  assert.match(huawei.plainText, /ipv6 enable/);
+  assert.match(huawei.plainText, /ipv6 address 2001:db8:10::1 64/);
+  assert.match(huawei.plainText, /ipv6 address fe80::1 link-local/);
+  assert.doesNotMatch(huawei.plainText, /^\s*save\s*$/im);
+});
+

@@ -24,6 +24,99 @@ export function isValidCidrPrefix(raw: string): number | null {
   return n;
 }
 
+export function isValidIpv6Prefix(raw: string): number | null {
+  const cleaned = raw.trim().replace(/^\//, '');
+  if (!/^\d{1,3}$/.test(cleaned)) return null;
+  const n = Number(cleaned);
+  if (n < 0 || n > 128) return null;
+  return n;
+}
+
+export function isValidIpv6(ip: string): boolean {
+  const trimmed = ip.trim();
+  if (!trimmed || trimmed.includes('/') || trimmed.includes('%') || /\s/.test(trimmed)) {
+    return false;
+  }
+
+  const doubleColonParts = trimmed.split('::');
+  if (doubleColonParts.length > 2) return false;
+
+  const hasCompression = doubleColonParts.length === 2;
+  const leftGroups = doubleColonParts[0] ? doubleColonParts[0].split(':') : [];
+  const rightGroups = hasCompression && doubleColonParts[1] ? doubleColonParts[1].split(':') : [];
+
+  // Rejette les ":" isolés en début ou fin sans "::" (ex. ":1" ou "1:")
+  if (!hasCompression && (trimmed.startsWith(':') || trimmed.endsWith(':'))) {
+    return false;
+  }
+  if (hasCompression) {
+    if (doubleColonParts[0].startsWith(':') || doubleColonParts[0].endsWith(':')) return false;
+    if (doubleColonParts[1].startsWith(':') || doubleColonParts[1].endsWith(':')) return false;
+  }
+
+  const validateHexGroups = (groups: string[], allowTrailingIpv4: boolean): number | null => {
+    let count = 0;
+    for (let i = 0; i < groups.length; i++) {
+      const g = groups[i];
+      if (!g) return null;
+      if (allowTrailingIpv4 && i === groups.length - 1 && g.includes('.')) {
+        if (!isValidIpv4(g)) return null;
+        count += 2;
+      } else {
+        if (!/^[0-9a-fA-F]{1,4}$/.test(g)) return null;
+        count += 1;
+      }
+    }
+    return count;
+  };
+
+  const leftCount = validateHexGroups(leftGroups, !hasCompression);
+  if (leftCount === null) return false;
+  const rightCount = validateHexGroups(rightGroups, hasCompression);
+  if (rightCount === null) return false;
+
+  const totalGroups = leftCount + rightCount;
+  if (hasCompression) {
+    return totalGroups < 8;
+  }
+  return totalGroups === 8;
+}
+
+export function isLinkLocalIpv6(ip: string): boolean {
+  const clean = ip.trim().split('/')[0].toLowerCase();
+  if (!isValidIpv6(clean)) return false;
+  const firstHextet = clean.split(':')[0];
+  if (!firstHextet) return false;
+  const val = parseInt(firstHextet, 16);
+  // fe80::/10 => bits de poids fort 1111 1110 10xx xxxx (0xfe80 .. 0xfebf)
+  return val >= 0xfe80 && val <= 0xfebf;
+}
+
+export function parseIpv6Input(
+  rawAddress: string,
+  rawPrefix = '',
+  defaultPrefix = 64,
+): { address: string; prefix: number | null; validAddress: boolean } {
+  const trimmedAddr = rawAddress.trim();
+  if (!trimmedAddr) {
+    return { address: '', prefix: null, validAddress: false };
+  }
+
+  const slashIndex = trimmedAddr.indexOf('/');
+  const addressPart = slashIndex >= 0 ? trimmedAddr.slice(0, slashIndex).trim() : trimmedAddr;
+  const inlinePrefix = slashIndex >= 0 ? trimmedAddr.slice(slashIndex + 1).trim() : '';
+
+  const validAddress = isValidIpv6(addressPart);
+  const prefixSource = inlinePrefix || rawPrefix.trim();
+  const prefix = prefixSource ? isValidIpv6Prefix(prefixSource) : defaultPrefix;
+
+  return {
+    address: addressPart,
+    prefix,
+    validAddress,
+  };
+}
+
 /**
  * Convertit un masque décimal pointé (ex. 255.255.255.0) ou un préfixe CIDR (ex. /24 ou 24)
  * en longueur de préfixe CIDR (0..32). Retourne null si invalide ou non contigu.

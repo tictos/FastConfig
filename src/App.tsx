@@ -23,11 +23,14 @@ import {
 } from './utils/defaults';
 import {
   formatAsCidr,
+  isLinkLocalIpv6,
   isValidDomain,
   isValidHostname,
   isValidIpv4,
+  isValidIpv6Prefix,
   isValidVlanId,
   normalizeDottedMask,
+  parseIpv6Input,
 } from './utils/networkValidation';
 import type {
   DeviceType,
@@ -142,6 +145,14 @@ export default function App() {
                   : item.subnetMask === '255.255.255.255'
                     ? '255.255.255.0'
                     : item.subnetMask,
+            ipv6Prefix:
+              nextType === 'loopback'
+                ? !item.ipv6Prefix || item.ipv6Prefix === '64'
+                  ? '128'
+                  : item.ipv6Prefix
+                : item.ipv6Prefix === '128'
+                  ? '64'
+                  : (item.ipv6Prefix ?? '64'),
             serialIsDce: nextType === 'serial' ? (item.serialIsDce ?? template.serialIsDce) : undefined,
             serialClockRate:
               nextType === 'serial' ? (item.serialClockRate ?? template.serialClockRate) : undefined,
@@ -515,7 +526,7 @@ export default function App() {
               id="interfaces"
               index={4}
               title="Interfaces & Adressage IP"
-              description="Ports Ethernet, modules Série WAN (HWIC/WIC), Fibre optique / SFP, Loopback et SVI."
+              description="Ports Ethernet, Série WAN (HWIC/WIC), Fibre optique / SFP, Loopback et SVI (IPv4 / IPv6)."
               metaSummary={`${config.interfaces.length} ${
                 config.interfaces.length > 1 ? 'interfaces' : 'interface'
               }`}
@@ -532,6 +543,27 @@ export default function App() {
                   const isSerial = iface.mediaType === 'serial';
                   const isFiber = iface.mediaType === 'fiber';
                   const isLoopback = iface.mediaType === 'loopback';
+                  const rawIpv6 = (iface.ipv6Address ?? '').trim();
+                  const parsedIpv6 = rawIpv6
+                    ? parseIpv6Input(rawIpv6, iface.ipv6Prefix ?? '', isLoopback ? 128 : 64)
+                    : null;
+                  const ipv6Err =
+                    parsedIpv6 && !parsedIpv6.validAddress
+                      ? 'Adresse IPv6 invalide (ex. 2001:db8:10::1 ou fe80::1).'
+                      : null;
+                  const ipv6IsLinkLocal =
+                    parsedIpv6?.validAddress && isLinkLocalIpv6(parsedIpv6.address);
+                  const ipv6Hint =
+                    !ipv6Err && ipv6IsLinkLocal && !isMikroTik
+                      ? 'Adresse Link-Local détectée (mode link-local).'
+                      : !ipv6Err && rawIpv6.includes('/') && parsedIpv6?.prefix !== null
+                        ? `Préfixe /${parsedIpv6?.prefix} détecté dans l’adresse.`
+                        : null;
+                  const rawIpv6Prefix = (iface.ipv6Prefix ?? '').trim();
+                  const ipv6PrefixErr =
+                    rawIpv6Prefix && isValidIpv6Prefix(rawIpv6Prefix) === null
+                      ? 'Préfixe IPv6 invalide (0 à 128).'
+                      : null;
                   const showDceOptions = isSerial && !isMikroTik;
                   const showComboOption = isFiber && !isMikroTik;
 
@@ -627,7 +659,7 @@ export default function App() {
                           placeholder="LAN Administration"
                         />
                         <TextField
-                          label="Adresse IP"
+                          label="Adresse IPv4"
                           value={iface.ipAddress}
                           onChange={(v) => updateInterface(iface.id, { ipAddress: v })}
                           placeholder="10.10.0.1"
@@ -635,13 +667,35 @@ export default function App() {
                           error={ipErr}
                         />
                         <TextField
-                          label="Masque (ou CIDR)"
+                          label="Masque IPv4 (ou CIDR)"
                           value={iface.subnetMask}
                           onChange={(v) => updateInterface(iface.id, { subnetMask: v })}
                           placeholder="255.255.255.0"
                           mono
                           error={maskFb.error}
                           hint={maskFb.hint}
+                        />
+                        <TextField
+                          label="Adresse IPv6 (optionnel)"
+                          value={iface.ipv6Address ?? ''}
+                          onChange={(v) => updateInterface(iface.id, { ipv6Address: v })}
+                          placeholder="2001:db8:10::1"
+                          mono
+                          error={ipv6Err}
+                          hint={ipv6Hint}
+                        />
+                        <TextField
+                          label="Préfixe IPv6"
+                          value={iface.ipv6Prefix ?? (isLoopback ? '128' : '64')}
+                          onChange={(v) => updateInterface(iface.id, { ipv6Prefix: v })}
+                          placeholder={isLoopback ? '128' : '64'}
+                          mono
+                          error={ipv6PrefixErr}
+                          hint={
+                            !ipv6PrefixErr && ipv6IsLinkLocal && !isMikroTik
+                              ? 'Optionnel en mode link-local.'
+                              : null
+                          }
                         />
                       </div>
 
