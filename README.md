@@ -85,11 +85,23 @@ Ouvrir ensuite [http://localhost:3000](http://localhost:3000) dans votre navigat
 
 ---
 
+## Exécutables Desktop (`.exe` & `.dmg`)
+
+La configuration Electron (`electron/main.cjs` et `electron-builder.yml`) est prête pour empaqueter l'application en **Windows (`.exe`)** et **macOS (`.dmg`)** via un workflow GitHub Actions à créer dans `.github/workflows/build-desktop.yml` depuis l'interface GitHub :
+
+- **Lancement manuel** : onglet **Actions → Run workflow** pour télécharger les artefacts générés.
+- **Publication automatique** : poussez un tag (ex. `git tag v1.0.0 && git push origin v1.0.0`) pour créer une **GitHub Release** contenant les fichiers `.exe` et `.dmg`.
+
+---
+
 ## Architecture du projet
 
 ```text
 ├── docs/
 │   └── screenshots/          # Captures d'écran utilisées dans ce README
+├── electron/
+│   └── main.cjs              # Point d'entrée Electron pour les builds desktop
+├── electron-builder.yml      # Configuration NSIS/Portable (.exe) et DMG (.dmg)
 ├── index.html                # Point d'entrée HTML + initialisation thème sans flash
 ├── src/
 │   ├── components/

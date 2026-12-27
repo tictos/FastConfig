@@ -1,0 +1,44 @@
+appId: com.fastconfig.app
+productName: FastConfig
+copyright: Copyright © 2026 FastConfig
+
+directories:
+  output: release
+
+extraMetadata:
+  main: electron/main.cjs
+  name: fastconfig
+  version: 1.0.0
+  description: Générateur de scripts de configuration CLI multi-constructeurs
+
+files:
+  - dist/**/*
+  - electron/**/*
+  - package.json
+
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+    - target: portable
+      arch:
+        - x64
+
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  artifactName: "${productName}-Setup-${version}.${ext}"
+
+portable:
+  artifactName: "${productName}-Portable-${version}.${ext}"
+
+mac:
+  category: public.app-category.developer-tools
+  identity: null
+  target:
+    - target: dmg
+      arch:
+        - x64
+        - arm64
+  artifactName: "${productName}-${version}-${arch}.${ext}"
