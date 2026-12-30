@@ -383,4 +383,38 @@ test('Switch default gateway uses ip default-gateway on Cisco IOS and default ro
   assert.equal(invalid.warnings.some((w) => w.includes('Passerelle par défaut invalide')), true);
 });
 
+test('Switch supports optional IPv6 and Dual-Stack default gateways across vendors without final save', () => {
+  const cfg = createDefaultConfig('cisco', 'switch');
+  cfg.modules.routing = true;
+  cfg.defaultGateway = '';
+  cfg.defaultGatewayIpv6 = '2001:db8:10::254';
+
+  const ciscoV6Only = generateCliScript(cfg);
+  assert.doesNotMatch(ciscoV6Only.plainText, /ip default-gateway/);
+  assert.match(ciscoV6Only.plainText, /ipv6 route ::\/0 2001:db8:10::254/);
+
+  const mikrotikV6Only = generateCliScript(adaptConfigForTarget(cfg, 'mikrotik', 'switch'));
+  assert.match(mikrotikV6Only.plainText, /\/ipv6 route add dst-address=::\/0 gateway=2001:db8:10::254/);
+
+  const huaweiV6Only = generateCliScript(adaptConfigForTarget(cfg, 'huawei', 'switch'));
+  assert.match(huaweiV6Only.plainText, /\nipv6\n/);
+  assert.match(huaweiV6Only.plainText, /ipv6 route-static :: 0 2001:db8:10::254/);
+  assert.doesNotMatch(huaweiV6Only.plainText, /^\s*save\s*$/im);
+
+  cfg.defaultGateway = '10.10.0.254';
+  const ciscoDual = generateCliScript(cfg);
+  assert.match(ciscoDual.plainText, /ip default-gateway 10\.10\.0\.254/);
+  assert.match(ciscoDual.plainText, /ipv6 route ::\/0 2001:db8:10::254/);
+
+  cfg.defaultGatewayIpv6 = 'fe80::1';
+  const ciscoLl = generateCliScript(cfg);
+  assert.match(ciscoLl.plainText, /link-local/i);
+  assert.match(ciscoLl.plainText, /ipv6 route ::\/0 fe80::1/);
+
+  cfg.defaultGatewayIpv6 = '2001:db8::1/64';
+  const invalidV6 = generateCliScript(cfg);
+  assert.doesNotMatch(invalidV6.plainText, /ipv6 route ::\/0 2001:db8::1\/64/);
+  assert.equal(invalidV6.warnings.some((w) => w.includes('Passerelle par défaut IPv6 invalide')), true);
+});
+
 

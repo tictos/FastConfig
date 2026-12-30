@@ -27,6 +27,7 @@ import {
   isValidDomain,
   isValidHostname,
   isValidIpv4,
+  isValidIpv6,
   isValidIpv6Prefix,
   isValidVlanId,
   normalizeDottedMask,
@@ -956,16 +957,20 @@ export default function App() {
                 !config.modules.routing
                   ? 'Désactivé'
                   : config.deviceType === 'switch'
-                    ? config.defaultGateway.trim() || 'Non définie'
+                    ? config.defaultGateway.trim() && config.defaultGatewayIpv6.trim()
+                      ? `${config.defaultGateway.trim()} + IPv6`
+                      : config.defaultGateway.trim() ||
+                        config.defaultGatewayIpv6.trim() ||
+                        'Non définie'
                     : `${config.routes.length} route${config.routes.length > 1 ? 's' : ''}`
               }
               checked={config.modules.routing}
               onToggle={(checked) => toggleModule('routing', checked)}
             >
               {config.deviceType === 'switch' ? (
-                <div className="max-w-md">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <TextField
-                    label="Passerelle par défaut (Default Gateway)"
+                    label="Passerelle par défaut IPv4 (optionnel)"
                     value={config.defaultGateway}
                     onChange={(v) => setConfig((p) => ({ ...p, defaultGateway: v }))}
                     placeholder="10.10.0.254"
@@ -981,6 +986,27 @@ export default function App() {
                         : config.vendor === 'mikrotik'
                           ? 'Génère : /ip route add dst-address=0.0.0.0/0 gateway=<IP>.'
                           : 'Génère : ip route-static 0.0.0.0 0.0.0.0 <IP>.'
+                    }
+                  />
+                  <TextField
+                    label="Passerelle par défaut IPv6 (optionnel)"
+                    value={config.defaultGatewayIpv6}
+                    onChange={(v) => setConfig((p) => ({ ...p, defaultGatewayIpv6: v }))}
+                    placeholder="2001:db8:10::254"
+                    mono
+                    error={
+                      config.defaultGatewayIpv6.trim() && !isValidIpv6(config.defaultGatewayIpv6)
+                        ? 'Adresse IPv6 invalide (sans préfixe /64).'
+                        : null
+                    }
+                    hint={
+                      isLinkLocalIpv6(config.defaultGatewayIpv6)
+                        ? 'Adresse link-local : précisez l’interface de sortie si votre équipement l’exige.'
+                        : config.vendor === 'cisco'
+                          ? 'Génère : ipv6 route ::/0 <IPv6> (L3 / IOS compatible ; sur un 2960 L2, apprise via RA).'
+                          : config.vendor === 'mikrotik'
+                            ? 'Génère : /ipv6 route add dst-address=::/0 gateway=<IPv6>.'
+                            : 'Génère : ipv6 route-static :: 0 <IPv6>.'
                     }
                   />
                 </div>

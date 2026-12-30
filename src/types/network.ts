@@ -75,6 +75,7 @@ export interface NetForgeConfig {
   interfaces: NetworkInterface[];
   vlans: VlanConfig[];
   defaultGateway: string;
+  defaultGatewayIpv6: string;
   routes: StaticRoute[];
 }
 

@@ -22,9 +22,9 @@ FastConfig permet de composer en temps réel des configurations prêtes à colle
 
 ![Prise en charge des ports Série WAN et Fibre SFP](docs/screenshots/fastconfig-components.png)
 
-### Mode Switch — Passerelle par défaut (`ip default-gateway`)
+### Mode Switch — Passerelle par défaut IPv4 & IPv6 (`ip default-gateway` / `ipv6 route ::/0`)
 
-![Passerelle par défaut sur Switch dans FastConfig](docs/screenshots/fastconfig-switch-gateway.png)
+![Passerelle par défaut IPv4 et IPv6 sur Switch dans FastConfig](docs/screenshots/fastconfig-switch-gateway.png)
 
 ---
 
@@ -45,7 +45,7 @@ FastConfig permet de composer en temps réel des configurations prêtes à colle
      - **Fibre optique / SFP** (`GigabitEthernet0/1/0`, `TenGigabitEthernet`, `sfp` / `sfp-sfpplus`, débit 1G/10G, `media-type sfp` / `combo-port fiber`)
      - **Loopback** et **VLAN / SVI**
   5. **VLANs & Segmentation** *(décoché par défaut)* — ID VLAN (`1–4094`), nom, plage de ports en mode accès.
-  6. **Passerelle par défaut (Switch) / Routage Statique (Routeur)** *(décoché par défaut)* — En mode **Switch**, configure `ip default-gateway <IP>` sur Cisco L2 (Packet Tracer / Catalyst) ou une route par défaut `0.0.0.0/0` sur MikroTik / Huawei ; en mode **Routeur**, gère une table de routes statiques multiples.
+  6. **Passerelle par défaut (Switch) / Routage Statique (Routeur)** *(décoché par défaut)* — En mode **Switch**, configure une passerelle **IPv4**, **IPv6** ou **les deux** (`ip default-gateway <IP>` / `ipv6 route ::/0 <IPv6>` sur Cisco, routes par défaut sur MikroTik et Huawei, avec rappel Link-Local et RA sur 2960 L2) ; en mode **Routeur**, gère une table de routes statiques multiples.
 - **Règle de sécurité « Sans sauvegarde finale »** :
   - Aucune commande d'enregistrement permanent (`write memory`, `copy running-config startup-config`, `save`, `/export`) n'est jamais générée, afin que l'administrateur puisse coller, tester et valider ses changements avant de sauvegarder manuellement.
 - **Application Desktop 100 % hors-ligne & ergonomie** :
@@ -88,7 +88,7 @@ Ouvrir ensuite [http://localhost:3000](http://localhost:3000) dans votre navigat
 | `npm run build` | Compile le bundle de production dans `dist/` |
 | `npm run preview` | Prévisualise le build de production |
 | `npm run lint` | Vérifie le typage TypeScript (`tsc --noEmit`) |
-| `npx tsx --test src/utils/network.test.ts` | Exécute les 14 tests unitaires du moteur CLI et de validation |
+| `npx tsx --test src/utils/network.test.ts` | Exécute les 15 tests unitaires du moteur CLI et de validation |
 
 ---
 
@@ -136,7 +136,7 @@ La configuration Electron (`electron/main.cjs`, `electron/preload.cjs` et `elect
 │   │   ├── cliGenerator.ts   # Moteur de génération Cisco / MikroTik / Huawei
 │   │   ├── defaults.ts       # Valeurs par défaut et adaptation multi-constructeurs
 │   │   ├── networkValidation.ts # Validation IPv4, IPv6, VLAN, hostname et conversion CIDR
-│   │   └── network.test.ts   # Suite de 14 tests unitaires (node:test)
+│   │   └── network.test.ts   # Suite de 15 tests unitaires (node:test)
 │   ├── App.tsx               # Workspace principal 60/40
 │   ├── index.css             # Tailwind CSS v4, thème sombre & scrollbars harmonisées
 │   └── main.tsx              # Montage React

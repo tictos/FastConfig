@@ -4,6 +4,7 @@ import {
   formatAsCidr,
   isLinkLocalIpv6,
   isValidIpv4,
+  isValidIpv6,
   isValidVlanId,
   normalizeDottedMask,
   parseIpv6Input,
@@ -218,15 +219,39 @@ function buildCiscoScript(config: NetForgeConfig): GeneratedScript {
   if (config.modules.routing) {
     if (config.deviceType === 'switch') {
       const gw = config.defaultGateway.trim();
+      const gw6 = (config.defaultGatewayIpv6 ?? '').trim();
       push(lines, 'blank');
-      push(lines, 'section', '! --- 6. Passerelle par défaut (Switch L2) ---');
-      if (!gw) {
+      push(lines, 'section', '! --- 6. Passerelle par défaut (Switch) ---');
+      if (!gw && !gw6) {
         push(lines, 'comment', '! Aucune passerelle par défaut saisie.');
-      } else if (!isValidIpv4(gw)) {
-        warnings.push(`Passerelle par défaut invalide (${gw}).`);
-        push(lines, 'comment', `! Passerelle par défaut invalide : ${gw}`);
-      } else {
-        push(lines, 'command', `ip default-gateway ${gw}`);
+      }
+      if (gw) {
+        if (!isValidIpv4(gw)) {
+          warnings.push(`Passerelle par défaut invalide (${gw}).`);
+          push(lines, 'comment', `! Passerelle par défaut IPv4 invalide : ${gw}`);
+        } else {
+          push(lines, 'command', `ip default-gateway ${gw}`);
+        }
+      }
+      if (gw6) {
+        if (!isValidIpv6(gw6)) {
+          warnings.push(`Passerelle par défaut IPv6 invalide (${gw6}).`);
+          push(lines, 'comment', `! Passerelle par défaut IPv6 invalide : ${gw6}`);
+        } else {
+          push(
+            lines,
+            'comment',
+            '! IPv6 : switch L3 / IOS compatible (2960 L2 : via RA).',
+          );
+          if (isLinkLocalIpv6(gw6)) {
+            push(
+              lines,
+              'comment',
+              `! Link-local : préciser l'interface (ex. Vlan10 ${gw6}).`,
+            );
+          }
+          push(lines, 'command', `ipv6 route ::/0 ${gw6}`);
+        }
       }
     } else if (config.routes.length > 0) {
       push(lines, 'blank');
@@ -465,16 +490,35 @@ function buildMikroTikScript(config: NetForgeConfig): GeneratedScript {
   if (config.modules.routing) {
     if (config.deviceType === 'switch') {
       const gw = config.defaultGateway.trim();
+      const gw6 = (config.defaultGatewayIpv6 ?? '').trim();
       push(lines, 'blank');
       push(lines, 'section', '# --- 6. Passerelle par défaut (Switch) ---');
-      if (!gw) {
+      if (!gw && !gw6) {
         push(lines, 'comment', '# Aucune passerelle par défaut saisie.');
-      } else if (!isValidIpv4(gw)) {
-        warnings.push(`Passerelle par défaut invalide (${gw}).`);
-        push(lines, 'comment', `# Passerelle par défaut invalide : ${gw}`);
-      } else {
-        push(lines, 'comment', '# RouterOS v7 utilise une route par défaut comme passerelle de management.');
-        push(lines, 'command', `/ip route add dst-address=0.0.0.0/0 gateway=${gw}`);
+      }
+      if (gw) {
+        if (!isValidIpv4(gw)) {
+          warnings.push(`Passerelle par défaut invalide (${gw}).`);
+          push(lines, 'comment', `# Passerelle par défaut IPv4 invalide : ${gw}`);
+        } else {
+          push(lines, 'comment', '# RouterOS v7 utilise une route par défaut comme passerelle de management.');
+          push(lines, 'command', `/ip route add dst-address=0.0.0.0/0 gateway=${gw}`);
+        }
+      }
+      if (gw6) {
+        if (!isValidIpv6(gw6)) {
+          warnings.push(`Passerelle par défaut IPv6 invalide (${gw6}).`);
+          push(lines, 'comment', `# Passerelle par défaut IPv6 invalide : ${gw6}`);
+        } else {
+          if (isLinkLocalIpv6(gw6)) {
+            push(
+              lines,
+              'comment',
+              `# Link-local : ajouter %interface (ex. ${gw6}%vlan10).`,
+            );
+          }
+          push(lines, 'command', `/ipv6 route add dst-address=::/0 gateway=${gw6}`);
+        }
       }
     } else if (config.routes.length > 0) {
       push(lines, 'blank');
@@ -683,16 +727,39 @@ function buildHuaweiScript(config: NetForgeConfig): GeneratedScript {
   if (config.modules.routing) {
     if (config.deviceType === 'switch') {
       const gw = config.defaultGateway.trim();
+      const gw6 = (config.defaultGatewayIpv6 ?? '').trim();
+      const ipv6EnabledGlobally = config.modules.interfaces && hasAnyValidIpv6Interface(config);
       push(lines, 'blank');
       push(lines, 'section', '# --- 6. Passerelle par défaut (Switch) ---');
-      if (!gw) {
+      if (!gw && !gw6) {
         push(lines, 'comment', '# Aucune passerelle par défaut saisie.');
-      } else if (!isValidIpv4(gw)) {
-        warnings.push(`Passerelle par défaut invalide (${gw}).`);
-        push(lines, 'comment', `# Passerelle par défaut invalide : ${gw}`);
-      } else {
-        push(lines, 'comment', '# Huawei VRP utilise une route statique par défaut sur les switchs.');
-        push(lines, 'command', `ip route-static 0.0.0.0 0.0.0.0 ${gw}`);
+      }
+      if (gw) {
+        if (!isValidIpv4(gw)) {
+          warnings.push(`Passerelle par défaut invalide (${gw}).`);
+          push(lines, 'comment', `# Passerelle par défaut IPv4 invalide : ${gw}`);
+        } else {
+          push(lines, 'comment', '# Huawei VRP utilise une route statique par défaut sur les switchs.');
+          push(lines, 'command', `ip route-static 0.0.0.0 0.0.0.0 ${gw}`);
+        }
+      }
+      if (gw6) {
+        if (!isValidIpv6(gw6)) {
+          warnings.push(`Passerelle par défaut IPv6 invalide (${gw6}).`);
+          push(lines, 'comment', `# Passerelle par défaut IPv6 invalide : ${gw6}`);
+        } else {
+          if (!ipv6EnabledGlobally) {
+            push(lines, 'command', 'ipv6');
+          }
+          if (isLinkLocalIpv6(gw6)) {
+            push(
+              lines,
+              'comment',
+              `# Link-local : préciser l'interface (ex. Vlanif10 ${gw6}).`,
+            );
+          }
+          push(lines, 'command', `ipv6 route-static :: 0 ${gw6}`);
+        }
       }
     } else if (config.routes.length > 0) {
       push(lines, 'blank');
