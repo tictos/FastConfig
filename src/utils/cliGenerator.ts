@@ -76,8 +76,13 @@ function buildCiscoScript(config: NetForgeConfig): GeneratedScript {
   }
 
   if (config.modules.remoteAccess) {
+    const isSsh = config.remoteAccess.protocol === 'ssh-only';
     push(lines, 'blank');
-    push(lines, 'section', '! --- 3. Accès distant (VTY / SSH) ---');
+    push(
+      lines,
+      'section',
+      isSsh ? '! --- 3. Accès distant (VTY / SSH) ---' : '! --- 3. Accès distant (VTY / Telnet) ---',
+    );
     const user = sanitizeIdentifier(config.remoteAccess.adminUsername, '');
     const pass = sanitizeSingleLine(config.remoteAccess.remotePassword);
     if (user && pass) {
@@ -89,24 +94,25 @@ function buildCiscoScript(config: NetForgeConfig): GeneratedScript {
           : `username ${user} privilege 15 password ${pass}`,
       );
     } else if (user) {
-      warnings.push('Mot de passe distant manquant pour l’utilisateur SSH.');
+      warnings.push(
+        isSsh
+          ? 'Mot de passe distant manquant pour l’utilisateur SSH.'
+          : 'Mot de passe distant manquant pour l’utilisateur Telnet.',
+      );
     }
 
-    if (!config.modules.identity || !config.identity.dnsDomain.trim()) {
-      warnings.push('Cisco IOS requiert un nom de domaine DNS pour générer la clé RSA SSH.');
-      push(lines, 'comment', '! Prérequis : définir ip domain-name avant de générer la clé RSA.');
+    if (isSsh) {
+      if (!config.modules.identity || !config.identity.dnsDomain.trim()) {
+        warnings.push('Cisco IOS requiert un nom de domaine DNS pour générer la clé RSA SSH.');
+        push(lines, 'comment', '! Prérequis : définir ip domain-name avant de générer la clé RSA.');
+      }
+      push(lines, 'command', 'crypto key generate rsa');
+      push(lines, 'command', 'ip ssh version 2');
     }
-    push(lines, 'command', 'crypto key generate rsa modulus 2048');
-    push(lines, 'command', 'ip ssh version 2');
+
     push(lines, 'context', config.deviceType === 'switch' ? 'line vty 0 15' : 'line vty 0 4');
     push(lines, 'command', ' login local');
-    push(
-      lines,
-      'command',
-      config.remoteAccess.protocol === 'ssh-only'
-        ? ' transport input ssh'
-        : ' transport input ssh telnet',
-    );
+    push(lines, 'command', isSsh ? ' transport input ssh' : ' transport input telnet');
     push(lines, 'command', ' exit');
   }
 
@@ -209,20 +215,34 @@ function buildCiscoScript(config: NetForgeConfig): GeneratedScript {
     });
   }
 
-  if (config.modules.routing && config.routes.length > 0) {
-    push(lines, 'blank');
-    push(lines, 'section', '! --- 6. Routage Statique / Passerelle ---');
-    config.routes.forEach((route, idx) => {
-      const dst = route.destination.trim();
-      const mask = normalizeDottedMask(route.mask);
-      const nh = route.nextHop.trim();
-      if (!isValidIpv4(dst) || !mask || !isValidIpv4(nh)) {
-        warnings.push(`Route ${idx + 1} : vérifiez le réseau, le masque et la passerelle.`);
-        push(lines, 'comment', `! Route ${idx + 1} incomplète ou invalide`);
-        return;
+  if (config.modules.routing) {
+    if (config.deviceType === 'switch') {
+      const gw = config.defaultGateway.trim();
+      push(lines, 'blank');
+      push(lines, 'section', '! --- 6. Passerelle par défaut (Switch L2) ---');
+      if (!gw) {
+        push(lines, 'comment', '! Aucune passerelle par défaut saisie.');
+      } else if (!isValidIpv4(gw)) {
+        warnings.push(`Passerelle par défaut invalide (${gw}).`);
+        push(lines, 'comment', `! Passerelle par défaut invalide : ${gw}`);
+      } else {
+        push(lines, 'command', `ip default-gateway ${gw}`);
       }
-      push(lines, 'command', `ip route ${dst} ${mask} ${nh}`);
-    });
+    } else if (config.routes.length > 0) {
+      push(lines, 'blank');
+      push(lines, 'section', '! --- 6. Routage Statique / Passerelle ---');
+      config.routes.forEach((route, idx) => {
+        const dst = route.destination.trim();
+        const mask = normalizeDottedMask(route.mask);
+        const nh = route.nextHop.trim();
+        if (!isValidIpv4(dst) || !mask || !isValidIpv4(nh)) {
+          warnings.push(`Route ${idx + 1} : vérifiez le réseau, le masque et la passerelle.`);
+          push(lines, 'comment', `! Route ${idx + 1} incomplète ou invalide`);
+          return;
+        }
+        push(lines, 'command', `ip route ${dst} ${mask} ${nh}`);
+      });
+    }
   }
 
   push(lines, 'blank');
@@ -273,24 +293,34 @@ function buildMikroTikScript(config: NetForgeConfig): GeneratedScript {
   }
 
   if (config.modules.remoteAccess) {
+    const isSsh = config.remoteAccess.protocol === 'ssh-only';
     push(lines, 'blank');
-    push(lines, 'section', '# --- 3. Accès distant (SSH / Services) ---');
+    push(
+      lines,
+      'section',
+      isSsh
+        ? '# --- 3. Accès distant (SSH uniquement) ---'
+        : '# --- 3. Accès distant (Telnet uniquement) ---',
+    );
     const user = sanitizeIdentifier(config.remoteAccess.adminUsername, '');
     const pass = escapeDoubleQuotes(config.remoteAccess.remotePassword);
     if (user && pass) {
       push(lines, 'command', `/user add name="${user}" group=full password="${pass}"`);
     } else if (user) {
-      warnings.push('Mot de passe distant manquant pour l’utilisateur SSH.');
+      warnings.push(
+        isSsh
+          ? 'Mot de passe distant manquant pour l’utilisateur SSH.'
+          : 'Mot de passe distant manquant pour l’utilisateur Telnet.',
+      );
     }
-    push(lines, 'command', '/ip ssh set strong-crypto=yes');
-    push(lines, 'command', '/ip service set ssh disabled=no');
-    push(
-      lines,
-      'command',
-      config.remoteAccess.protocol === 'ssh-only'
-        ? '/ip service set telnet disabled=yes'
-        : '/ip service set telnet disabled=no',
-    );
+    if (isSsh) {
+      push(lines, 'command', '/ip ssh set strong-crypto=yes');
+      push(lines, 'command', '/ip service set ssh disabled=no');
+      push(lines, 'command', '/ip service set telnet disabled=yes');
+    } else {
+      push(lines, 'command', '/ip service set ssh disabled=yes');
+      push(lines, 'command', '/ip service set telnet disabled=no');
+    }
   }
 
   if (config.modules.interfaces && config.interfaces.length > 0) {
@@ -432,20 +462,35 @@ function buildMikroTikScript(config: NetForgeConfig): GeneratedScript {
     });
   }
 
-  if (config.modules.routing && config.routes.length > 0) {
-    push(lines, 'blank');
-    push(lines, 'section', '# --- 6. Routage Statique / Passerelle (CIDR auto) ---');
-    config.routes.forEach((route, idx) => {
-      const dst = route.destination.trim();
-      const cidr = formatAsCidr(route.mask);
-      const nh = route.nextHop.trim();
-      if (!isValidIpv4(dst) || !cidr || !isValidIpv4(nh)) {
-        warnings.push(`Route ${idx + 1} : vérifiez le réseau, le masque et la passerelle.`);
-        push(lines, 'comment', `# Route ${idx + 1} incomplète ou invalide`);
-        return;
+  if (config.modules.routing) {
+    if (config.deviceType === 'switch') {
+      const gw = config.defaultGateway.trim();
+      push(lines, 'blank');
+      push(lines, 'section', '# --- 6. Passerelle par défaut (Switch) ---');
+      if (!gw) {
+        push(lines, 'comment', '# Aucune passerelle par défaut saisie.');
+      } else if (!isValidIpv4(gw)) {
+        warnings.push(`Passerelle par défaut invalide (${gw}).`);
+        push(lines, 'comment', `# Passerelle par défaut invalide : ${gw}`);
+      } else {
+        push(lines, 'comment', '# RouterOS v7 utilise une route par défaut comme passerelle de management.');
+        push(lines, 'command', `/ip route add dst-address=0.0.0.0/0 gateway=${gw}`);
       }
-      push(lines, 'command', `/ip route add dst-address=${dst}${cidr} gateway=${nh}`);
-    });
+    } else if (config.routes.length > 0) {
+      push(lines, 'blank');
+      push(lines, 'section', '# --- 6. Routage Statique / Passerelle (CIDR auto) ---');
+      config.routes.forEach((route, idx) => {
+        const dst = route.destination.trim();
+        const cidr = formatAsCidr(route.mask);
+        const nh = route.nextHop.trim();
+        if (!isValidIpv4(dst) || !cidr || !isValidIpv4(nh)) {
+          warnings.push(`Route ${idx + 1} : vérifiez le réseau, le masque et la passerelle.`);
+          push(lines, 'comment', `# Route ${idx + 1} incomplète ou invalide`);
+          return;
+        }
+        push(lines, 'command', `/ip route add dst-address=${dst}${cidr} gateway=${nh}`);
+      });
+    }
   }
 
   return finalizeScript(lines, warnings);
@@ -489,35 +534,43 @@ function buildHuaweiScript(config: NetForgeConfig): GeneratedScript {
   }
 
   if (config.modules.remoteAccess) {
+    const isSsh = config.remoteAccess.protocol === 'ssh-only';
     push(lines, 'blank');
-    push(lines, 'section', '# --- 3. Accès distant (VTY / SSH) ---');
-    push(lines, 'command', 'stelnet server enable');
-    push(lines, 'command', 'rsa local-key-pair create');
+    push(
+      lines,
+      'section',
+      isSsh ? '# --- 3. Accès distant (VTY / SSH) ---' : '# --- 3. Accès distant (VTY / Telnet) ---',
+    );
+    if (isSsh) {
+      push(lines, 'command', 'stelnet server enable');
+      push(lines, 'command', 'rsa local-key-pair create');
+    } else {
+      push(lines, 'command', 'telnet server enable');
+    }
     const user = sanitizeIdentifier(config.remoteAccess.adminUsername, '');
     const pass = sanitizeSingleLine(config.remoteAccess.remotePassword);
     if (user && pass) {
       const passKeyword = config.security.encryptPasswords ? 'irreversible-cipher' : 'simple';
-      const serviceTypes =
-        config.remoteAccess.protocol === 'ssh-only' ? 'ssh' : 'ssh telnet';
+      const serviceTypes = isSsh ? 'ssh' : 'telnet';
       push(lines, 'context', 'aaa');
       push(lines, 'command', ` local-user ${user} password ${passKeyword} ${pass}`);
       push(lines, 'command', ` local-user ${user} privilege level 15`);
       push(lines, 'command', ` local-user ${user} service-type ${serviceTypes}`);
       push(lines, 'command', ' quit');
-      push(lines, 'command', `ssh user ${user} authentication-type password`);
-      push(lines, 'command', `ssh user ${user} service-type stelnet`);
+      if (isSsh) {
+        push(lines, 'command', `ssh user ${user} authentication-type password`);
+        push(lines, 'command', `ssh user ${user} service-type stelnet`);
+      }
     } else if (user) {
-      warnings.push('Mot de passe distant manquant pour l’utilisateur SSH.');
+      warnings.push(
+        isSsh
+          ? 'Mot de passe distant manquant pour l’utilisateur SSH.'
+          : 'Mot de passe distant manquant pour l’utilisateur Telnet.',
+      );
     }
     push(lines, 'context', 'user-interface vty 0 4');
     push(lines, 'command', ' authentication-mode aaa');
-    push(
-      lines,
-      'command',
-      config.remoteAccess.protocol === 'ssh-only'
-        ? ' protocol inbound ssh'
-        : ' protocol inbound all',
-    );
+    push(lines, 'command', isSsh ? ' protocol inbound ssh' : ' protocol inbound telnet');
     push(lines, 'command', ' quit');
   }
 
@@ -627,20 +680,35 @@ function buildHuaweiScript(config: NetForgeConfig): GeneratedScript {
     });
   }
 
-  if (config.modules.routing && config.routes.length > 0) {
-    push(lines, 'blank');
-    push(lines, 'section', '# --- 6. Routage Statique / Passerelle ---');
-    config.routes.forEach((route, idx) => {
-      const dst = route.destination.trim();
-      const mask = normalizeDottedMask(route.mask);
-      const nh = route.nextHop.trim();
-      if (!isValidIpv4(dst) || !mask || !isValidIpv4(nh)) {
-        warnings.push(`Route ${idx + 1} : vérifiez le réseau, le masque et la passerelle.`);
-        push(lines, 'comment', `# Route ${idx + 1} incomplète ou invalide`);
-        return;
+  if (config.modules.routing) {
+    if (config.deviceType === 'switch') {
+      const gw = config.defaultGateway.trim();
+      push(lines, 'blank');
+      push(lines, 'section', '# --- 6. Passerelle par défaut (Switch) ---');
+      if (!gw) {
+        push(lines, 'comment', '# Aucune passerelle par défaut saisie.');
+      } else if (!isValidIpv4(gw)) {
+        warnings.push(`Passerelle par défaut invalide (${gw}).`);
+        push(lines, 'comment', `# Passerelle par défaut invalide : ${gw}`);
+      } else {
+        push(lines, 'comment', '# Huawei VRP utilise une route statique par défaut sur les switchs.');
+        push(lines, 'command', `ip route-static 0.0.0.0 0.0.0.0 ${gw}`);
       }
-      push(lines, 'command', `ip route-static ${dst} ${mask} ${nh}`);
-    });
+    } else if (config.routes.length > 0) {
+      push(lines, 'blank');
+      push(lines, 'section', '# --- 6. Routage Statique / Passerelle ---');
+      config.routes.forEach((route, idx) => {
+        const dst = route.destination.trim();
+        const mask = normalizeDottedMask(route.mask);
+        const nh = route.nextHop.trim();
+        if (!isValidIpv4(dst) || !mask || !isValidIpv4(nh)) {
+          warnings.push(`Route ${idx + 1} : vérifiez le réseau, le masque et la passerelle.`);
+          push(lines, 'comment', `# Route ${idx + 1} incomplète ou invalide`);
+          return;
+        }
+        push(lines, 'command', `ip route-static ${dst} ${mask} ${nh}`);
+      });
+    }
   }
 
   push(lines, 'blank');

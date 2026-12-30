@@ -1,6 +1,6 @@
 export type VendorId = 'cisco' | 'mikrotik' | 'huawei';
 export type DeviceType = 'router' | 'switch';
-export type RemoteProtocol = 'ssh-only' | 'ssh-telnet';
+export type RemoteProtocol = 'ssh-only' | 'telnet-only';
 export type InterfaceMediaType = 'ethernet' | 'serial' | 'fiber' | 'loopback' | 'vlan';
 export type SerialEncapsulation = 'hdlc' | 'ppp' | 'frame-relay';
 export type FiberSpeed = 'auto' | '1000' | '10000';
@@ -74,6 +74,7 @@ export interface NetForgeConfig {
   remoteAccess: RemoteAccessConfig;
   interfaces: NetworkInterface[];
   vlans: VlanConfig[];
+  defaultGateway: string;
   routes: StaticRoute[];
 }
 

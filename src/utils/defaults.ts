@@ -253,6 +253,7 @@ export function createDefaultConfig(vendor: VendorId = 'cisco', deviceType: Devi
         portRange: getPortRangePlaceholder(vendor),
       },
     ],
+    defaultGateway: '10.10.0.254',
     routes: [
       {
         id: 'route-1',

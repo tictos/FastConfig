@@ -93,11 +93,22 @@ test('Cisco IOS script includes expected commands and excludes unchecked modules
   assert.match(script.plainText, /hostname RTR-SIEGE-01/);
   assert.match(script.plainText, /enable secret ChangeMeEnable!2026/);
   assert.match(script.plainText, /service password-encryption/);
+  assert.match(script.plainText, /crypto key generate rsa\n/);
+  assert.doesNotMatch(script.plainText, /modulus 2048/);
+  assert.match(script.plainText, /ip ssh version 2\n/);
   assert.match(script.plainText, /transport input ssh\n/);
   assert.match(script.plainText, /ip address 10\.10\.0\.1 255\.255\.255\.0/);
   assert.doesNotMatch(script.plainText, /vlan 10/);
   assert.doesNotMatch(script.plainText, /ip route /);
 
+  cfg.remoteAccess.protocol = 'telnet-only';
+  const telnetScript = generateCliScript(cfg);
+  assert.match(telnetScript.plainText, /transport input telnet\n/);
+  assert.doesNotMatch(telnetScript.plainText, /transport input ssh/);
+  assert.doesNotMatch(telnetScript.plainText, /crypto key generate rsa/);
+  assert.doesNotMatch(telnetScript.plainText, /ip ssh version 2/);
+
+  cfg.remoteAccess.protocol = 'ssh-only';
   cfg.modules.vlans = true;
   cfg.modules.routing = true;
   const full = generateCliScript(cfg);
@@ -114,23 +125,34 @@ test('MikroTik RouterOS v7 converts masks automatically to CIDR notation', () =>
   assert.match(script.plainText, /address=10\.10\.0\.1\/24/);
   assert.match(script.plainText, /address=192\.168\.100\.2\/30/);
   assert.match(script.plainText, /dst-address=0\.0\.0\.0\/0 gateway=192\.168\.100\.1/);
+  assert.match(script.plainText, /\/ip service set ssh disabled=no/);
   assert.match(script.plainText, /\/ip service set telnet disabled=yes/);
+
+  cfg.remoteAccess.protocol = 'telnet-only';
+  const telnetScript = generateCliScript(cfg);
+  assert.match(telnetScript.plainText, /\/ip service set ssh disabled=yes/);
+  assert.match(telnetScript.plainText, /\/ip service set telnet disabled=no/);
+  assert.doesNotMatch(telnetScript.plainText, /\/ip ssh set strong-crypto=yes/);
 });
 
-test('Huawei VRP script uses authentic VRP syntax and honors telnet toggle', () => {
+test('Huawei VRP script uses authentic VRP syntax and honors telnet-only toggle', () => {
   const cfg = createDefaultConfig('huawei', 'switch');
-  cfg.remoteAccess.protocol = 'ssh-telnet';
+  cfg.remoteAccess.protocol = 'telnet-only';
   cfg.modules.vlans = true;
   cfg.modules.routing = true;
   const script = generateCliScript(cfg);
   assert.match(script.plainText, /system-view/);
   assert.match(script.plainText, /sysname SW-CORE-01/);
   assert.match(script.plainText, /super password level 15 cipher/);
-  assert.match(script.plainText, /service-type ssh telnet/);
-  assert.match(script.plainText, /protocol inbound all/);
+  assert.match(script.plainText, /telnet server enable/);
+  assert.doesNotMatch(script.plainText, /stelnet server enable/);
+  assert.doesNotMatch(script.plainText, /rsa local-key-pair create/);
+  assert.match(script.plainText, /service-type telnet\n/);
+  assert.match(script.plainText, /protocol inbound telnet\n/);
+  assert.doesNotMatch(script.plainText, /protocol inbound all/);
   assert.match(script.plainText, /undo shutdown/);
   assert.match(script.plainText, /port default vlan 10/);
-  assert.match(script.plainText, /ip route-static 0\.0\.0\.0 0\.0\.0\.0 192\.168\.100\.1/);
+  assert.match(script.plainText, /ip route-static 0\.0\.0\.0 0\.0\.0\.0 10\.10\.0\.254/);
   assert.match(script.plainText, /return$/);
 });
 
@@ -339,4 +361,26 @@ test('Generates authentic IPv6 & Dual-Stack commands across Cisco, MikroTik, and
   assert.match(huawei.plainText, /ipv6 address fe80::1 link-local/);
   assert.doesNotMatch(huawei.plainText, /^\s*save\s*$/im);
 });
+
+test('Switch default gateway uses ip default-gateway on Cisco IOS and default route on MikroTik/Huawei', () => {
+  const cfg = createDefaultConfig('cisco', 'switch');
+  cfg.modules.routing = true;
+  cfg.defaultGateway = '10.10.0.254';
+
+  const cisco = generateCliScript(cfg);
+  assert.match(cisco.plainText, /ip default-gateway 10\.10\.0\.254/);
+  assert.doesNotMatch(cisco.plainText, /ip route 0\.0\.0\.0/);
+
+  const mikrotik = generateCliScript(adaptConfigForTarget(cfg, 'mikrotik', 'switch'));
+  assert.match(mikrotik.plainText, /\/ip route add dst-address=0\.0\.0\.0\/0 gateway=10\.10\.0\.254/);
+
+  const huawei = generateCliScript(adaptConfigForTarget(cfg, 'huawei', 'switch'));
+  assert.match(huawei.plainText, /ip route-static 0\.0\.0\.0 0\.0\.0\.0 10\.10\.0\.254/);
+
+  cfg.defaultGateway = '999.1.1.1';
+  const invalid = generateCliScript(cfg);
+  assert.doesNotMatch(invalid.plainText, /ip default-gateway 999/);
+  assert.equal(invalid.warnings.some((w) => w.includes('Passerelle par défaut invalide')), true);
+});
+
 

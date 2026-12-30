@@ -441,12 +441,12 @@ export default function App() {
             <ModuleCard
               id="remoteAccess"
               index={3}
-              title="Accès distant (VTY / SSH)"
-              description="Compte d'administration distant et restriction des protocoles de gestion."
+              title="Accès distant (VTY / SSH / Telnet)"
+              description="Compte d'administration distant et choix exclusif du protocole (SSH v2 ou Telnet)."
               metaSummary={
                 config.remoteAccess.protocol === 'ssh-only'
                   ? 'SSH v2 uniquement'
-                  : 'SSH + Telnet'
+                  : 'Telnet uniquement'
               }
               checked={config.modules.remoteAccess}
               onToggle={(checked) => toggleModule('remoteAccess', checked)}
@@ -502,20 +502,20 @@ export default function App() {
                   </button>
                   <button
                     type="button"
-                    aria-pressed={config.remoteAccess.protocol === 'ssh-telnet'}
+                    aria-pressed={config.remoteAccess.protocol === 'telnet-only'}
                     onClick={() =>
                       setConfig((p) => ({
                         ...p,
-                        remoteAccess: { ...p.remoteAccess, protocol: 'ssh-telnet' },
+                        remoteAccess: { ...p.remoteAccess, protocol: 'telnet-only' },
                       }))
                     }
                     className={`rounded-lg border px-3.5 py-2 text-xs font-semibold transition-colors whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 dark:focus-visible:outline-blue-400 ${
-                      config.remoteAccess.protocol === 'ssh-telnet'
+                      config.remoteAccess.protocol === 'telnet-only'
                         ? 'border-amber-600 bg-amber-50 text-amber-900 dark:border-amber-500/80 dark:bg-amber-950/50 dark:text-amber-300'
                         : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:border-slate-600 dark:hover:text-white'
                     }`}
                   >
-                    SSH + Telnet
+                    Telnet uniquement
                   </button>
                 </div>
               </fieldset>
@@ -938,95 +938,131 @@ export default function App() {
               </div>
             </ModuleCard>
 
-            {/* Bloc 6 : Routage Statique / Passerelle (décoché par défaut) */}
+            {/* Bloc 6 : Passerelle par défaut (Switch) ou Routage Statique (Routeur) */}
             <ModuleCard
               id="routing"
               index={6}
-              title="Routage Statique / Passerelle"
-              description="Route par défaut (0.0.0.0/0) ou routes statiques vers des réseaux distants."
+              title={
+                config.deviceType === 'switch'
+                  ? 'Passerelle par défaut (Switch)'
+                  : 'Routage Statique / Passerelle'
+              }
+              description={
+                config.deviceType === 'switch'
+                  ? 'Passerelle de management permettant au switch de joindre les autres sous-réseaux.'
+                  : 'Route par défaut (0.0.0.0/0) ou routes statiques vers des réseaux distants.'
+              }
               metaSummary={
-                config.modules.routing
-                  ? `${config.routes.length} route${config.routes.length > 1 ? 's' : ''}`
-                  : 'Désactivé'
+                !config.modules.routing
+                  ? 'Désactivé'
+                  : config.deviceType === 'switch'
+                    ? config.defaultGateway.trim() || 'Non définie'
+                    : `${config.routes.length} route${config.routes.length > 1 ? 's' : ''}`
               }
               checked={config.modules.routing}
               onToggle={(checked) => toggleModule('routing', checked)}
             >
-              <div className="divide-y divide-slate-100 dark:divide-slate-800">
-                {config.routes.map((route, idx) => {
-                  const dstErr =
-                    route.destination.trim() && !isValidIpv4(route.destination)
-                      ? 'IPv4 invalide.'
-                      : null;
-                  const nhErr =
-                    route.nextHop.trim() && !isValidIpv4(route.nextHop)
-                      ? 'Passerelle IPv4 invalide.'
-                      : null;
-                  const maskFb = getMaskFeedback(route.mask);
-                  return (
-                    <div
-                      key={route.id}
-                      data-testid="route-row"
-                      className={idx === 0 ? 'pb-4' : 'py-4'}
+              {config.deviceType === 'switch' ? (
+                <div className="max-w-md">
+                  <TextField
+                    label="Passerelle par défaut (Default Gateway)"
+                    value={config.defaultGateway}
+                    onChange={(v) => setConfig((p) => ({ ...p, defaultGateway: v }))}
+                    placeholder="10.10.0.254"
+                    mono
+                    error={
+                      config.defaultGateway.trim() && !isValidIpv4(config.defaultGateway)
+                        ? 'Adresse IPv4 invalide.'
+                        : null
+                    }
+                    hint={
+                      config.vendor === 'cisco'
+                        ? 'Génère : ip default-gateway <IP> (switch L2 Packet Tracer / Catalyst).'
+                        : config.vendor === 'mikrotik'
+                          ? 'Génère : /ip route add dst-address=0.0.0.0/0 gateway=<IP>.'
+                          : 'Génère : ip route-static 0.0.0.0 0.0.0.0 <IP>.'
+                    }
+                  />
+                </div>
+              ) : (
+                <>
+                  <div className="divide-y divide-slate-100 dark:divide-slate-800">
+                    {config.routes.map((route, idx) => {
+                      const dstErr =
+                        route.destination.trim() && !isValidIpv4(route.destination)
+                          ? 'IPv4 invalide.'
+                          : null;
+                      const nhErr =
+                        route.nextHop.trim() && !isValidIpv4(route.nextHop)
+                          ? 'Passerelle IPv4 invalide.'
+                          : null;
+                      const maskFb = getMaskFeedback(route.mask);
+                      return (
+                        <div
+                          key={route.id}
+                          data-testid="route-row"
+                          className={idx === 0 ? 'pb-4' : 'py-4'}
+                        >
+                          <div className="mb-3 flex items-center justify-between">
+                            <span className="text-xs font-semibold text-slate-500 tabular-nums dark:text-slate-400">
+                              Route {idx + 1}
+                            </span>
+                            {config.routes.length > 1 && (
+                              <button
+                                type="button"
+                                onClick={() => removeRoute(route.id)}
+                                aria-label={`Supprimer la route ${route.destination || idx + 1}`}
+                                className="rounded-md p-1 text-slate-400 transition-colors hover:bg-red-50 hover:text-red-600 focus-visible:outline-2 focus-visible:outline-blue-700 dark:text-slate-500 dark:hover:bg-red-950/50 dark:hover:text-red-400"
+                              >
+                                <Trash2 className="h-4 w-4" aria-hidden="true" />
+                              </button>
+                            )}
+                          </div>
+
+                          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                            <TextField
+                              label="Réseau cible"
+                              value={route.destination}
+                              onChange={(v) => updateRoute(route.id, { destination: v })}
+                              placeholder="0.0.0.0"
+                              mono
+                              error={dstErr}
+                            />
+                            <TextField
+                              label="Masque (ou CIDR)"
+                              value={route.mask}
+                              onChange={(v) => updateRoute(route.id, { mask: v })}
+                              placeholder="0.0.0.0"
+                              mono
+                              error={maskFb.error}
+                              hint={maskFb.hint}
+                            />
+                            <TextField
+                              label="Passerelle / Next-Hop"
+                              value={route.nextHop}
+                              onChange={(v) => updateRoute(route.id, { nextHop: v })}
+                              placeholder="192.168.100.1"
+                              mono
+                              error={nhErr}
+                            />
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  <div className="mt-2 border-t border-slate-100 pt-3.5 dark:border-slate-800">
+                    <button
+                      type="button"
+                      onClick={addRoute}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-dashed border-slate-300 bg-slate-50 px-3.5 py-2 text-xs font-semibold text-slate-700 transition-colors hover:border-blue-400 hover:bg-blue-50 hover:text-blue-800 whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-200 dark:hover:border-blue-500 dark:hover:bg-blue-950/50 dark:hover:text-blue-300"
                     >
-                      <div className="mb-3 flex items-center justify-between">
-                        <span className="text-xs font-semibold text-slate-500 tabular-nums dark:text-slate-400">
-                          Route {idx + 1}
-                        </span>
-                        {config.routes.length > 1 && (
-                          <button
-                            type="button"
-                            onClick={() => removeRoute(route.id)}
-                            aria-label={`Supprimer la route ${route.destination || idx + 1}`}
-                            className="rounded-md p-1 text-slate-400 transition-colors hover:bg-red-50 hover:text-red-600 focus-visible:outline-2 focus-visible:outline-blue-700 dark:text-slate-500 dark:hover:bg-red-950/50 dark:hover:text-red-400"
-                          >
-                            <Trash2 className="h-4 w-4" aria-hidden="true" />
-                          </button>
-                        )}
-                      </div>
-
-                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                        <TextField
-                          label="Réseau cible"
-                          value={route.destination}
-                          onChange={(v) => updateRoute(route.id, { destination: v })}
-                          placeholder="0.0.0.0"
-                          mono
-                          error={dstErr}
-                        />
-                        <TextField
-                          label="Masque (ou CIDR)"
-                          value={route.mask}
-                          onChange={(v) => updateRoute(route.id, { mask: v })}
-                          placeholder="0.0.0.0"
-                          mono
-                          error={maskFb.error}
-                          hint={maskFb.hint}
-                        />
-                        <TextField
-                          label="Passerelle / Next-Hop"
-                          value={route.nextHop}
-                          onChange={(v) => updateRoute(route.id, { nextHop: v })}
-                          placeholder="192.168.100.1"
-                          mono
-                          error={nhErr}
-                        />
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-
-              <div className="mt-2 border-t border-slate-100 pt-3.5 dark:border-slate-800">
-                <button
-                  type="button"
-                  onClick={addRoute}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-dashed border-slate-300 bg-slate-50 px-3.5 py-2 text-xs font-semibold text-slate-700 transition-colors hover:border-blue-400 hover:bg-blue-50 hover:text-blue-800 whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-200 dark:hover:border-blue-500 dark:hover:bg-blue-950/50 dark:hover:text-blue-300"
-                >
-                  <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Ajouter une route</span>
-                </button>
-              </div>
+                      <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Ajouter une route</span>
+                    </button>
+                  </div>
+                </>
+              )}
             </ModuleCard>
           </div>
 
